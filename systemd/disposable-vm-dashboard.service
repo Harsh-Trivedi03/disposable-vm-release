@@ -1,0 +1,26 @@
+[Unit]
+Description=Disposable VM Dashboard
+After=network.target
+
+[Service]
+Type=exec
+User=disposable-web
+Group=disposable-web
+WorkingDirectory=/opt/disposable-vm
+Environment=PYTHONPATH=/opt/disposable-vm
+ExecStart=/opt/disposable-vm/.venv/bin/gunicorn \
+    --workers 2 \
+    --worker-class gthread \
+    --threads 4 \
+    --no-control-socket \
+    --bind 0.0.0.0:5000 \
+    --access-logfile - \
+    --error-logfile - \
+    run:app
+
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

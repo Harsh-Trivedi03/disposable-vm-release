@@ -1,0 +1,14 @@
+[Unit]
+Description=Disposable VM Expiry Worker
+After=network.target
+
+[Service]
+Type=oneshot
+User=disposable-web
+Group=disposable-web
+WorkingDirectory=/opt/disposable-vm
+Environment=PYTHONPATH=/opt/disposable-vm
+ExecStart=/opt/disposable-vm/.venv/bin/python /opt/disposable-vm/app/expiry_worker.py
+StandardOutput=journal
+StandardError=journal
+UMask=0077

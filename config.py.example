@@ -1,0 +1,42 @@
+import os
+from pathlib import Path
+
+ENV_FILE = Path(__file__).resolve().parent / ".env"
+
+if ENV_FILE.exists():
+    for line in ENV_FILE.read_text().splitlines():
+        line = line.strip()
+
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip())
+
+SECRET_KEY = os.environ.get("SECRET_KEY")
+ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME")
+ADMIN_PASSWORD_HASH = os.environ.get("ADMIN_PASSWORD_HASH")
+
+if not SECRET_KEY or not ADMIN_USERNAME or not ADMIN_PASSWORD_HASH:
+    raise RuntimeError("Missing dashboard credentials in .env")
+
+APP_DIR = Path(__file__).resolve().parent
+
+HELPER_PATH = os.environ.get(
+    "VM_HELPER_PATH",
+    "/usr/local/sbin/disposable-vm-helper"
+)
+
+TERMINAL_SSH_KEY = os.environ.get(
+    "TERMINAL_SSH_KEY",
+    str(APP_DIR / "keys" / "terminal_ed25519")
+)
+
+TERMINAL_KNOWN_HOSTS_DIR = os.environ.get(
+    "TERMINAL_KNOWN_HOSTS_DIR",
+    str(APP_DIR / "keys" / "known_hosts")
+)
+
+LIBVIRT_URI = os.environ.get("LIBVIRT_URI", "qemu:///system")
+LIBVIRT_NETWORK = os.environ.get("LIBVIRT_NETWORK", "default")
+GUEST_NETWORK = os.environ.get("GUEST_NETWORK", "192.168.122.0/24")

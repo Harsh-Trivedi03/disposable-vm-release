@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Disposable VM Expiry Worker Every Minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=15s
+Unit=disposable-vm-expiry.service
+
+[Install]
+WantedBy=timers.target

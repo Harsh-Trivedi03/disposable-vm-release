@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ubuntu Terminal - {{ vm_name }}</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='vendor/xterm/xterm.css') }}">
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #111827;
+            color: #e5e7eb;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: auto;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            font-size: 19px;
+            margin: 0;
+        }
+
+        .subtitle {
+            color: #9ca3af;
+            font-size: 13px;
+            margin-top: 6px;
+        }
+
+        .actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        button, a {
+            border: 0;
+            border-radius: 6px;
+            padding: 10px 14px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            text-decoration: none;
+        }
+
+        button {
+            background: #374151;
+            color: white;
+        }
+
+        a {
+            background: #2563eb;
+            color: white;
+        }
+
+        #connection-status {
+            padding: 10px 12px;
+            margin-bottom: 12px;
+            background: #1f2937;
+            color: #fbbf24;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+
+        #terminal-container {
+            height: calc(100vh - 145px);
+            min-height: 350px;
+            padding: 12px;
+            background: #000;
+            border: 1px solid #374151;
+            border-radius: 8px;
+        }
+
+        @media(max-width: 600px) {
+            body { padding: 10px; }
+            header { align-items: flex-start; flex-direction: column; }
+            #terminal-container { height: calc(100vh - 175px); }
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <header>
+        <div>
+            <h1>Ubuntu Terminal</h1>
+            <div class="subtitle">
+                VM: {{ vm_name }} | User: vmuser
+            </div>
+        </div>
+
+        <div class="actions">
+            <button id="reconnect-button" type="button">
+                Reconnect
+            </button>
+            <a href="{{ url_for('main.dashboard') }}">
+                Dashboard
+            </a>
+        </div>
+    </header>
+
+    <div id="connection-status">
+        Connecting to terminal...
+    </div>
+
+    <div id="terminal-container"></div>
+
+</div>
+
+<script src="{{ url_for('static', filename='vendor/xterm/xterm.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/xterm-fit/addon-fit.js') }}"></script>
+
+<script>
+(() => {
+    const vmName = {{ vm_name | tojson }};
+    const statusElement = document.getElementById("connection-status");
+    const terminalElement = document.getElementById("terminal-container");
+    const reconnectButton = document.getElementById("reconnect-button");
+
+    const terminal = new Terminal({
+        cursorBlink: true,
+        convertEol: true,
+        fontSize: 14,
+        fontFamily: "monospace",
+        scrollback: 3000,
+        theme: {
+            background: "#000000",
+            foreground: "#e5e7eb",
+            cursor: "#ffffff"
+        }
+    });
+
+    const fitAddon = new FitAddon.FitAddon();
+    terminal.loadAddon(fitAddon);
+    terminal.open(terminalElement);
+    fitAddon.fit();
+
+    let websocket = null;
+    let connected = false;
+
+    function setStatus(message) {
+        statusElement.textContent = message;
+    }
+
+    function sendResize() {
+        if (!websocket || websocket.readyState !== WebSocket.OPEN) {
+            return;
+        }
+
+        websocket.send(JSON.stringify({
+            type: "resize",
+            cols: terminal.cols,
+            rows: terminal.rows
+        }));
+    }
+
+    function connect() {
+        if (websocket) {
+            websocket.close();
+        }
+
+        connected = false;
+        setStatus("Connecting to VM...");
+
+        terminal.clear();
+        terminal.write("\r\nConnecting to Ubuntu VM...\r\n");
+
+        const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+        const url = scheme + location.host +
+            "/ws/terminal/" + encodeURIComponent(vmName);
+
+        websocket = new WebSocket(url);
+
+        websocket.onopen = () => {
+            setStatus("WebSocket connected. Waiting for Ubuntu...");
+            fitAddon.fit();
+            sendResize();
+        };
+
+        websocket.onmessage = (event) => {
+            let message;
+
+            try {
+                message = JSON.parse(event.data);
+            } catch {
+                return;
+            }
+
+            if (message.type === "status") {
+                setStatus(message.message || "Connected");
+            }
+
+            if (message.type === "output") {
+                if (!connected) {
+                    connected = true;
+                    setStatus("Terminal connected");
+                }
+                terminal.write(message.data || "");
+            }
+
+            if (message.type === "error") {
+                setStatus(message.message || "Terminal error");
+                terminal.write("\r\n\r\n" + (message.message || "Terminal error") + "\r\n");
+            }
+        };
+
+        websocket.onerror = () => {
+            setStatus("WebSocket connection error.");
+        };
+
+        websocket.onclose = () => {
+            connected = false;
+            setStatus("Terminal disconnected. Use Reconnect to try again.");
+        };
+    }
+
+    terminal.onData((data) => {
+        if (websocket && websocket.readyState === WebSocket.OPEN) {
+            websocket.send(JSON.stringify({
+                type: "input",
+                data: data
+            }));
+        }
+    });
+
+    terminal.onResize(() => sendResize());
+
+    window.addEventListener("resize", () => {
+        fitAddon.fit();
+        sendResize();
+    });
+
+    reconnectButton.addEventListener("click", connect);
+
+    connect();
+    terminal.focus();
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1 @@
+disposable-web ALL=(root) NOPASSWD: /usr/local/sbin/disposable-vm-helper ""

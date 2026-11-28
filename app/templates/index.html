@@ -1,0 +1,323 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Disposable VM Platform</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            background: #f3f5f9;
+            color: #172033;
+            font-family: Arial, sans-serif;
+        }
+
+        .container { max-width: 1150px; margin: auto; }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        h1 { margin: 0; font-size: 27px; }
+        h2 { margin-top: 0; font-size: 19px; }
+
+        .subtitle {
+            color: #64748b;
+            margin-top: 8px;
+        }
+
+        .panel {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 22px;
+            box-shadow: 0 2px 12px #00000008;
+        }
+
+        .status {
+            background: #dcfce7;
+            color: #166534;
+            padding: 9px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 18px;
+        }
+
+        label {
+            display: block;
+            font-size: 13px;
+            font-weight: bold;
+            margin-bottom: 7px;
+        }
+
+        select, button {
+            width: 100%;
+            padding: 11px;
+            border-radius: 7px;
+            border: 1px solid #cbd5e1;
+            font-size: 14px;
+        }
+
+        button {
+            border: none;
+            cursor: pointer;
+            background: #172033;
+            color: white;
+            font-weight: bold;
+        }
+
+        button:hover { opacity: 0.9; }
+
+        .create-button {
+            margin-top: 20px;
+            max-width: 220px;
+        }
+
+        .terminal-button {
+            display: inline-block;
+            background: #2563eb;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: bold;
+            margin-bottom: 7px;
+        }
+
+        .terminal-button:hover {
+            opacity: 0.9;
+        }
+
+        .delete-button {
+            background: #b91c1c;
+            padding: 8px 12px;
+            width: auto;
+        }
+
+        .logout {
+            width: auto;
+            padding: 9px 14px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+
+        th, td {
+            padding: 13px 10px;
+            border-bottom: 1px solid #edf0f4;
+            font-size: 13px;
+        }
+
+        th {
+            color: #64748b;
+            text-transform: uppercase;
+            font-size: 11px;
+        }
+
+        .running { color: #15803d; font-weight: bold; }
+        .stopped { color: #b45309; font-weight: bold; }
+        .empty { color: #64748b; padding: 25px 0; }
+        .message { padding: 12px; margin-bottom: 10px; background: #e0f2fe; border-radius: 7px; }
+        .error { color: #b91c1c; margin-bottom: 15px; }
+        .muted { color: #64748b; }
+
+        .refresh {
+            display: inline-block;
+            margin-top: 15px;
+            color: #172033;
+        }
+
+        @media(max-width: 850px) {
+            .grid { grid-template-columns: repeat(2, 1fr); }
+            .panel { overflow-x: auto; }
+        }
+
+        @media(max-width: 550px) {
+            body { padding: 15px; }
+            header { align-items: flex-start; flex-direction: column; }
+            .grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <header>
+        <div>
+            <h1>Disposable VM Platform</h1>
+            <div class="subtitle">
+                Self-service virtual machine management
+            </div>
+        </div>
+
+        <div>
+            <span class="status">● Host connected</span>
+            <form method="POST" action="{{ url_for('auth.logout') }}"
+                  style="display:inline-block; margin-left:8px;">
+                <input type="hidden" name="csrf_token"
+                       value="{{ csrf_token() }}">
+                <button class="logout" type="submit">Logout</button>
+            </form>
+        </div>
+    </header>
+
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <div class="message">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <section class="panel">
+        <h2>Create a Virtual Machine</h2>
+
+        <form method="POST" action="{{ url_for('main.create') }}">
+            <input type="hidden" name="csrf_token"
+                   value="{{ csrf_token() }}">
+
+            <div class="grid">
+                <div>
+                    <label for="memory_mb">Memory</label>
+                    <select id="memory_mb" name="memory_mb" required>
+                        <option value="512">512 MB</option>
+                        <option value="1024">1024 MB</option>
+                        <option value="1536">1536 MB</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="vcpus">vCPU</label>
+                    <select id="vcpus" name="vcpus" required>
+                        <option value="1">1 vCPU</option>
+                        <option value="2">2 vCPUs</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="disk_gb">Disk</label>
+                    <select id="disk_gb" name="disk_gb" required>
+                        <option value="5">5 GB</option>
+                        <option value="10">10 GB</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="lifetime_minutes">Lifetime</label>
+                    <select id="lifetime_minutes"
+                            name="lifetime_minutes" required>
+                        <option value="30">30 minutes</option>
+                        <option value="60">1 hour</option>
+                        <option value="240">4 hours</option>
+                        <option value="480">8 hours</option>
+                    </select>
+                </div>
+            </div>
+
+            <button class="create-button" type="submit">
+                Create VM
+            </button>
+        </form>
+    </section>
+
+    <section class="panel">
+        <h2>Virtual Machines</h2>
+
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% endif %}
+
+        {% if vms %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Status</th>
+                    <th>IP Address</th>
+                    <th>Memory</th>
+                    <th>vCPU</th>
+                    <th>Lifetime</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for vm in vms %}
+                <tr>
+                    <td>
+                        <strong>{{ vm.name }}</strong>
+                        {% if not vm.managed %}
+                            <br><span class="muted">Existing VM</span>
+                        {% endif %}
+                    </td>
+
+                    <td class="{{ 'running' if vm.state == 'running' else 'stopped' }}">
+                        {{ vm.state }}
+                    </td>
+
+                    <td>{{ vm.ip or "Not available" }}</td>
+                    <td>{{ vm.memory_mb }} MB</td>
+                    <td>{{ vm.vcpus }}</td>
+
+                    <td>
+                        {% if vm.managed %}
+                            {{ vm.remaining_minutes }} min remaining
+                        {% else %}
+                            <span class="muted">Not managed</span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {% if vm.managed %}
+                            {% if vm.state == "running" %}
+                            <a class="terminal-button"
+                               href="{{ url_for('terminal_page', name=vm.name) }}">
+                                Open Terminal
+                            </a>
+                            {% endif %}
+
+                        <form method="POST"
+                              action="{{ url_for('main.delete', name=vm.name) }}"
+                              onsubmit="return confirm('Permanently delete {{ vm.name }} and its disk?');">
+                            <input type="hidden" name="csrf_token"
+                                   value="{{ csrf_token() }}">
+                            <button class="delete-button" type="submit">
+                                Delete
+                            </button>
+                        </form>
+                        {% else %}
+                            <span class="muted">Protected</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {% else %}
+            <div class="empty">No managed VMs found.</div>
+        {% endif %}
+
+        <a class="refresh" href="/">Refresh inventory</a>
+    </section>
+
+</div>
+</body>
+</html>
