@@ -544,7 +544,7 @@ deploy_application() (
     install -d -o root -g disposable-web -m 0750 \
         "$staging_dir/keys"
 
-    chown -R root:root "$staging_dir/app"
+    chown -R root:disposable-web "$staging_dir/app"
 
     chown root:root \
         "$staging_dir/run.py" \

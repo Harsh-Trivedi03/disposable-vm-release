@@ -74,18 +74,30 @@ try:
         disk_files = []
 
         for disk in root.findall("./devices/disk"):
-            source = disk.find("source")
-            if source is None:
+            # Cloud-init ISOs are read-only CD-ROMs, not VM data disks.
+            if disk.get("device") == "cdrom":
                 continue
 
-            path = source.get("file")
-            if not path:
+            if disk.get("device") != "disk":
+                raise SystemExit(
+                    f"ERROR: VM {name} has an unsupported device type; "
+                    "refusing cleanup"
+                )
+
+            source = disk.find("source")
+            if source is None:
+                raise SystemExit(
+                    f"ERROR: VM {name} has a disk without a source"
+                )
+
+            disk_path = source.get("file")
+            if not disk_path:
                 raise SystemExit(
                     f"ERROR: VM {name} has a non-file or unsupported disk "
                     "source; refusing cleanup"
                 )
 
-            real_path = os.path.realpath(path)
+            real_path = os.path.realpath(disk_path)
 
             try:
                 inside = os.path.commonpath(
@@ -97,7 +109,7 @@ try:
             if not inside:
                 raise SystemExit(
                     f"ERROR: VM {name} references storage outside its "
-                    f"instance directory: {path}"
+                    f"instance directory: {disk_path}"
                 )
 
             disk_files.append(real_path)
