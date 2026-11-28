@@ -12,7 +12,7 @@ A self-service dashboard for creating temporary Ubuntu virtual machines using KV
 
 ## Installation
 
-From the repository directory, run `sudo ./scripts/install.sh`.
+From the repository directory, run `sudo ./start.sh`.
 
 The installer checks the host, installs dependencies, configures libvirt and VM storage, deploys the application, generates SSH keys, initializes the database, and prompts for dashboard credentials.
 
