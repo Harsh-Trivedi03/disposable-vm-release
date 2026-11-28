@@ -306,9 +306,15 @@ if not valid:
         fail "The default libvirt network configuration is incompatible"
     fi
 
-    if ! virsh -c qemu:///system net-info default | grep -q "Active:.*yes"; then
-        virsh -c qemu:///system net-start default ||
+    if ! virsh -c qemu:///system net-start default; then
+        network_info="$(virsh -c qemu:///system net-info default)" ||
+            fail "Could not inspect the default libvirt network"
+
+        if ! grep -Eq '^Active:[[:space:]]+yes$' <<< "$network_info"; then
             fail "Could not start the default libvirt network"
+        fi
+
+        log "Default libvirt network is already active"
     fi
 
     virsh -c qemu:///system net-autostart default ||
@@ -380,55 +386,78 @@ prepare_vm_storage() (
     image_url="https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"
     sums_url="https://cloud-images.ubuntu.com/noble/current/SHA256SUMS"
 
-    image_file="$download_dir/noble-server-cloudimg-amd64.img"
+    cache_dir="/var/cache/disposable-vm"
+    cache_image="$cache_dir/ubuntu-24.04-server-cloudimg-amd64.img"
+    cache_checksum="$cache_dir/ubuntu-24.04-server-cloudimg-amd64.sha256"
     sums_file="$download_dir/SHA256SUMS"
 
-    log "Downloading Ubuntu 24.04 cloud image"
+    install -d -o root -g root -m 0755 "$cache_dir"
 
-    curl --fail --location --silent --show-error \
-        --retry 3 --retry-delay 2 --connect-timeout 20 \
-        --output "$image_file" "$image_url" ||
-        fail "Ubuntu image download failed"
+    if [[ -s "$cache_image" && -s "$cache_checksum" ]]; then
+        log "Reusing cached Ubuntu 24.04 cloud image"
+        image_file="$cache_image"
+        expected_checksum="$(<"$cache_checksum")"
+    else
+        log "Ubuntu image cache not found; downloading Ubuntu 24.04 cloud image"
 
-    [[ -s "$image_file" ]] ||
-        fail "Downloaded Ubuntu image is empty"
+        image_file="$download_dir/noble-server-cloudimg-amd64.img"
 
-    log "Downloading Ubuntu image checksums"
+        curl --fail --location --silent --show-error \
+            --retry 3 --retry-delay 2 --connect-timeout 20 \
+            --output "$image_file" "$image_url" ||
+            fail "Ubuntu image download failed"
 
-    curl --fail --location --silent --show-error \
-        --retry 3 --retry-delay 2 --connect-timeout 20 \
-        --output "$sums_file" "$sums_url" ||
-        fail "Ubuntu checksum download failed"
+        [[ -s "$image_file" ]] ||
+            fail "Downloaded Ubuntu image is empty"
 
-    log "Finding expected SHA-256 checksum"
+        log "Downloading Ubuntu image checksums"
 
-    expected_checksum="$(
-        awk '
-            {
-                filename = $2
-                sub(/^\*/, "", filename)
+        curl --fail --location --silent --show-error \
+            --retry 3 --retry-delay 2 --connect-timeout 20 \
+            --output "$sums_file" "$sums_url" ||
+            fail "Ubuntu checksum download failed"
 
-                if (filename == "noble-server-cloudimg-amd64.img") {
-                    print $1
-                    found++
+        log "Finding expected SHA-256 checksum"
+
+        expected_checksum="$(
+            awk '
+                {
+                    filename = $2
+                    sub(/^\*/, "", filename)
+
+                    if (filename == "noble-server-cloudimg-amd64.img") {
+                        print $1
+                        found++
+                    }
                 }
-            }
-            END {
-                if (found != 1) {
-                    exit 1
+                END {
+                    if (found != 1) {
+                        exit 1
+                    }
                 }
-            }
-        ' "$sums_file"
-    )" || fail "Could not find exactly one Ubuntu image checksum"
+            ' "$sums_file"
+        )" || fail "Could not find exactly one Ubuntu image checksum"
+    fi
 
     [[ "$expected_checksum" =~ ^[[:xdigit:]]{64}$ ]] ||
-        fail "Downloaded checksum has an invalid format"
+        fail "Ubuntu image checksum is missing or invalid"
 
     log "Verifying Ubuntu image SHA-256"
 
     printf '%s  %s\n' "$expected_checksum" "$image_file" |
         sha256sum --check --status ||
         fail "Ubuntu image checksum verification failed"
+
+    if [[ "$image_file" != "$cache_image" ]]; then
+        log "Saving verified Ubuntu image in permanent cache"
+
+        install -o root -g root -m 0644 "$image_file" "$cache_image"
+        printf '%s\n' "$expected_checksum" > "$download_dir/image.sha256"
+        install -o root -g root -m 0644 \
+            "$download_dir/image.sha256" "$cache_checksum"
+
+        image_file="$cache_image"
+    fi
 
     log "Verifying QCOW2 image format"
 
@@ -666,14 +695,20 @@ configure_selinux_contexts() {
 
     existing_rule="$(
         semanage fcontext -l -C |
-        grep -F "$INSTALL_DIR" || true
+        awk -v path="$INSTALL_DIR(/.*)?" '$1 == path { print; found=1 } END { if (!found) exit 1 }' ||
+        true
     )"
 
-    [[ -z "$existing_rule" ]] ||
-        fail "A custom SELinux file-context rule already references $INSTALL_DIR"
+    if [[ -n "$existing_rule" ]]; then
+        if ! grep -q 'object_r:usr_t:' <<< "$existing_rule"; then
+            fail "An incompatible SELinux file-context rule already references $INSTALL_DIR"
+        fi
 
-    semanage fcontext -a -t usr_t "$INSTALL_DIR(/.*)?" ||
-        fail "Could not add application SELinux file-context rule"
+        log "Existing compatible application SELinux rule found; reusing it"
+    else
+        semanage fcontext -a -t usr_t "$INSTALL_DIR(/.*)?" ||
+            fail "Could not add application SELinux file-context rule"
+    fi
 
     restorecon -RF "$INSTALL_DIR" "$VM_STORAGE_DIR" ||
         fail "Could not restore application and VM storage SELinux contexts"
@@ -806,8 +841,12 @@ initialize_database() {
     chown root:disposable-web "$INSTALL_DIR/database"
     chmod 0770 "$INSTALL_DIR/database"
 
-    PYTHONPATH="$INSTALL_DIR" \
-        "$INSTALL_DIR/.venv/bin/python" - <<'PYTHON'
+    (
+        cd "$INSTALL_DIR" ||
+            fail "Could not enter deployed application directory"
+
+        PYTHONPATH="$INSTALL_DIR" \
+            "$INSTALL_DIR/.venv/bin/python" - <<'PYTHON'
 from app.database import DB_PATH, init_db, get_db
 
 init_db()
@@ -829,12 +868,13 @@ print("PASS: Database initialized")
 print("PASS: Required database tables exist")
 print(f"Database path: {DB_PATH}")
 PYTHON
+    )
 
     [[ -f "$INSTALL_DIR/database/disposable-vms.db" ]] ||
         fail "Database file was not created"
 
     chown root:disposable-web "$INSTALL_DIR/database/disposable-vms.db"
-    chmod 0640 "$INSTALL_DIR/database/disposable-vms.db"
+    chmod 0660 "$INSTALL_DIR/database/disposable-vms.db"
 
     log "Database initialization completed"
 }
@@ -1068,8 +1108,8 @@ main() {
     install_python_environment
     generate_ssh_keys
 
-    initialize_database
     create_dashboard_credentials
+    initialize_database
 
     install_vm_helper
     install_sudoers_rule
