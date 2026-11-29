@@ -1155,8 +1155,11 @@ main() {
     fi
 
     log "Installation completed successfully"
-    printf '\nDashboard URL: http://<host-lan-ip>:5000\n'
     printf 'Expiry timer: active\n'
+
+    # Print the real dashboard links for the current network.
+    "$PROJECT_DIR/show-dashboard-url.sh" ||
+        printf '\nDashboard URL: http://<host-lan-ip>:5000\n'
 }
 
 main "$@"
