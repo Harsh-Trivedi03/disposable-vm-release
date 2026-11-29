@@ -1,0 +1,11 @@
+site_name: Engineering Playbook
+site_description: Notes on how an engineering team can run a platform like IDP
+nav:
+  - Summary: index.md
+  - SLAs, SLOs and error budgets: slos.md
+  - Internal developer platform: platform.md
+  - Incidents and on-call: incidents.md
+  - Delivery, quality and security: delivery.md
+  - 90-day plan: roadmap.md
+plugins:
+  - techdocs-core

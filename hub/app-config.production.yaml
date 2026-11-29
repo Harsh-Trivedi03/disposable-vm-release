@@ -1,0 +1,32 @@
+# Production settings used inside the hub container (see compose.yaml).
+app:
+  baseUrl: http://localhost:7007
+
+backend:
+  baseUrl: http://localhost:7007
+  listen: ':7007'
+  database:
+    client: pg
+    connection:
+      host: ${POSTGRES_HOST}
+      port: ${POSTGRES_PORT}
+      user: ${POSTGRES_USER}
+      password: ${POSTGRES_PASSWORD}
+
+auth:
+  providers:
+    guest:
+      # Local exploration only: the hub is bound to 127.0.0.1.
+      # Replace with Microsoft Entra ID sign-in before sharing it.
+      dangerouslyAllowOutsideDevelopment: true
+
+catalog:
+  locations:
+    - { type: file, target: ./catalog/org.yaml }
+    - { type: file, target: ./catalog/systems.yaml }
+    - { type: file, target: ./catalog/hub.yaml }
+    - { type: file, target: ./catalog/sandbox/catalog-info.yaml }
+    - { type: file, target: ./catalog/playbook/catalog-info.yaml }
+    - { type: file, target: ./catalog/demo-shop-examples.yaml }
+    - { type: file, target: ./catalog/templates/request-sandbox-vm/template.yaml }
+    - { type: file, target: ./catalog/templates/release-sandbox-vm/template.yaml }

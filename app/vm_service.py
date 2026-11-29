@@ -1,9 +1,10 @@
 
 import json
 import subprocess
+import time
 from datetime import datetime, timedelta, timezone
 
-from app.database import get_db
+from app.database import get_db, record_sli
 import config
 
 
@@ -32,7 +33,8 @@ def call_helper(payload):
     return response
 
 
-def create_vm(memory_mb, vcpus, disk_gb, lifetime_minutes, owner=None):
+def create_vm(memory_mb, vcpus, disk_gb, lifetime_minutes, owner=None,
+              source="dashboard", note=""):
     if type(memory_mb) is not int or memory_mb not in (512, 1024, 1536):
         raise ValueError("Unsupported memory size")
 
@@ -45,6 +47,22 @@ def create_vm(memory_mb, vcpus, disk_gb, lifetime_minutes, owner=None):
     if type(lifetime_minutes) is not int or lifetime_minutes not in (30, 60, 240, 480):
         raise ValueError("Unsupported VM lifetime")
 
+    started = time.monotonic()
+    try:
+        result = _provision(
+            memory_mb, vcpus, disk_gb, lifetime_minutes, owner, note
+        )
+    except Exception:
+        record_sli("vm_create", False,
+                   (time.monotonic() - started) * 1000, owner, source)
+        raise
+
+    record_sli("vm_create", True,
+               (time.monotonic() - started) * 1000, owner, source)
+    return result
+
+
+def _provision(memory_mb, vcpus, disk_gb, lifetime_minutes, owner, note):
     result = call_helper({
         "operation": "create",
         "memory_mb": memory_mb,
@@ -81,7 +99,8 @@ def create_vm(memory_mb, vcpus, disk_gb, lifetime_minutes, owner=None):
                 result["name"],
                 "created",
                 f"RAM={memory_mb}MB CPU={vcpus} Disk={disk_gb}GB "
-                f"Owner={owner or 'unknown'}",
+                f"Owner={owner or 'unknown'}"
+                + (f" {note}" if note else ""),
                 now.isoformat()
             ))
 
@@ -106,7 +125,23 @@ def create_vm(memory_mb, vcpus, disk_gb, lifetime_minutes, owner=None):
     return result
 
 
-def delete_vm(name):
+def delete_vm(name, source="dashboard"):
+    started = time.monotonic()
+    try:
+        result = _terminate(name, source)
+    except ValueError:
+        raise            # not a managed VM: a caller error, not an SLI failure
+    except Exception:
+        record_sli("vm_delete", False,
+                   (time.monotonic() - started) * 1000, None, source)
+        raise
+
+    record_sli("vm_delete", True,
+               (time.monotonic() - started) * 1000, None, source)
+    return result
+
+
+def _terminate(name, source):
     with get_db() as conn:
         row = conn.execute("""
             SELECT name
@@ -155,7 +190,9 @@ def delete_vm(name):
             """, (
                 name,
                 "deleted",
-                "Manually terminated from dashboard",
+                "Manually terminated from dashboard"
+                if source == "dashboard"
+                else f"Released from {source}",
                 now
             ))
 

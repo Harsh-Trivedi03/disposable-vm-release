@@ -30,10 +30,19 @@ def create_app():
     from app.routes import main
     from app.admin import admin
     from app.terminal import register_terminal_routes
+    from app.integration import integration
 
     app.register_blueprint(auth)
     app.register_blueprint(main)
     app.register_blueprint(admin)
+
+    # IDP Portal API: token-authenticated, so not a browser form.
+    csrf.exempt(integration)
+    app.register_blueprint(integration)
+
+    @app.context_processor
+    def hub_link():
+        return {"hub_url": getattr(config, "HUB_URL", "") or ""}
 
     register_terminal_routes(app)
 

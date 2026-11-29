@@ -1,0 +1,31 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: idp-portal
+  title: IDP Portal
+  description: Backstage developer portal for the IDP - software catalog, self-service templates, TechDocs and SLO tracking.
+  tags: [backstage, typescript, developer-portal]
+  annotations:
+    idp.local/slo-ids: hub-availability
+  links:
+    - url: http://localhost:7007
+      title: Open the IDP Portal
+      icon: dashboard
+spec:
+  type: website
+  lifecycle: experimental
+  owner: platform-engineering
+  system: idp-portal
+  consumesApis: [sandbox-integration-api]
+  dependsOn: [resource:idp-portal-postgres]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: idp-portal-postgres
+  title: IDP Portal database
+  description: PostgreSQL 17 (container) - catalog, scaffolder history, search index and SLO probe results.
+spec:
+  type: database
+  owner: platform-engineering
+  system: idp-portal

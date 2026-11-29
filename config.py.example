@@ -51,3 +51,8 @@ HOST_RESERVED_VCPUS = os.environ.get("HOST_RESERVED_VCPUS")
 HOST_RESERVED_MEMORY_MB = os.environ.get("HOST_RESERVED_MEMORY_MB")
 HOST_RESERVED_DISK_GB = os.environ.get("HOST_RESERVED_DISK_GB")
 VM_STORAGE_PATH = os.environ.get("VM_STORAGE_PATH", "/var/lib/libvirt/images")
+
+# IDP Portal (Backstage) integration. hub/deploy-hub.sh writes both
+# to .env. Without HUB_API_TOKEN the integration API is switched off (404).
+HUB_API_TOKEN = os.environ.get("HUB_API_TOKEN", "")
+HUB_URL = os.environ.get("HUB_URL", "")

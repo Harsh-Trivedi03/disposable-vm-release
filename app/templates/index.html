@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Disposable VM Platform</title>
+    <title>Internal Developer Platform</title>
 
     <style>
         * { box-sizing: border-box; }
@@ -135,6 +135,7 @@
         }
 
         .admin-link:hover { opacity: 0.9; }
+        .hub-link { background: #0f766e; }
 
         table {
             width: 100%;
@@ -185,7 +186,7 @@
 
     <header>
         <div>
-            <h1>Disposable VM Platform</h1>
+            <h1>Internal Developer Platform</h1>
             <div class="subtitle">
                 Self-service virtual machine management
             </div>
@@ -196,6 +197,9 @@
             <span class="who">Signed in as <strong>{{ user.username }}</strong>{% if is_admin %} (admin){% endif %}</span>
             {% if is_admin %}
             <a class="admin-link" href="{{ url_for('admin.panel') }}">Admin Panel</a>
+            {% endif %}
+            {% if hub_url %}
+            <a class="admin-link hub-link" href="{{ hub_url }}" target="_blank" rel="noopener">IDP Portal</a>
             {% endif %}
             <form method="POST" action="{{ url_for('auth.logout') }}"
                   style="display:inline-block;">

@@ -1,0 +1,14 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: engineering-playbook
+  title: Engineering Playbook
+  description: How an engineering team can ship faster with fewer incidents - SLOs, golden paths, incident practice, delivery metrics and a 90-day plan.
+  tags: [playbook, slo, sre, process]
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+spec:
+  type: documentation
+  lifecycle: experimental
+  owner: platform-engineering
+  system: idp-portal

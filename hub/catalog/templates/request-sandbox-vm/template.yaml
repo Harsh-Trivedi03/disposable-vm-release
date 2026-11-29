@@ -1,0 +1,74 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: request-sandbox-vm
+  title: Request a sandbox VM
+  description: One-click Ubuntu VM for development or testing, linked to a Jira ticket. It is deleted automatically when its time is up.
+  tags: [sandbox, vm, self-service]
+spec:
+  owner: group:default/platform-engineering
+  type: environment
+  parameters:
+    - title: Who and why
+      required: [owner]
+      properties:
+        owner:
+          title: Owner
+          type: string
+          description: The IDP dashboard account that will own the VM (synced from the dashboard every minute).
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              - kind: User
+                metadata.tags: active
+        ticket:
+          title: Jira ticket (recommended)
+          type: string
+          description: The story or bug this environment is for. Recorded in the platform audit log.
+          pattern: '^[A-Z][A-Z0-9]{1,9}-[0-9]{1,7}$'
+          ui:placeholder: PROJ-123
+    - title: Size and lifetime
+      required: [size, lifetimeMinutes]
+      properties:
+        size:
+          title: Size
+          type: string
+          default: small
+          enum: [small, medium, large]
+          enumNames:
+            - 'Small: 1 vCPU, 512 MB RAM, 5 GB disk'
+            - 'Medium: 1 vCPU, 1 GB RAM, 10 GB disk'
+            - 'Large: 2 vCPU, 1.5 GB RAM, 10 GB disk'
+        lifetimeMinutes:
+          title: Lifetime
+          type: number
+          default: 60
+          enum: [30, 60, 240, 480]
+          enumNames: ['30 minutes', '1 hour', '4 hours', '8 hours (a working day)']
+          description: The VM is deleted automatically at the end. Need longer? Request a new one.
+  steps:
+    - id: create
+      name: Provision the Sandbox VM
+      action: sandbox:vm:create
+      input:
+        owner: ${{ parameters.owner }}
+        size: ${{ parameters.size }}
+        lifetimeMinutes: ${{ parameters.lifetimeMinutes }}
+        ticket: ${{ parameters.ticket }}
+        requestedBy: ${{ user.ref }}
+  output:
+    links:
+      - title: Open browser terminal
+        icon: dashboard
+        url: ${{ steps.create.output.terminalUrl }}
+      - title: View in catalog
+        icon: catalog
+        entityRef: ${{ steps.create.output.entityRef }}
+    text:
+      - title: Your Sandbox VM
+        content: |
+          **${{ steps.create.output.name }}** is running.
+
+          It is deleted automatically at **${{ steps.create.output.expiresAt }}** (UTC).
+          To release it earlier, use the *Release a sandbox VM* template or the IDP dashboard.

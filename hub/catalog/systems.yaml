@@ -1,0 +1,49 @@
+apiVersion: backstage.io/v1alpha1
+kind: Domain
+metadata:
+  name: engineering-platform
+  title: Engineering Platform
+  description: Self-service tooling that makes engineers faster and safer.
+spec:
+  owner: platform-engineering
+---
+apiVersion: backstage.io/v1alpha1
+kind: Domain
+metadata:
+  name: sample-products
+  title: Sample Products
+  description: Example customer-facing product used to demonstrate the catalog.
+spec:
+  owner: product-engineering
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: sandbox
+  title: Sandbox VMs
+  description: One-click, time-limited VMs for development and testing, with automatic clean-up.
+  tags: [self-service, ephemeral, kvm]
+spec:
+  owner: platform-engineering
+  domain: engineering-platform
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: idp-portal
+  title: IDP Portal
+  description: This portal - catalog, templates, docs and SLOs in one place (Backstage).
+spec:
+  owner: platform-engineering
+  domain: engineering-platform
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: demo-shop
+  title: Demo shop (example entries)
+  description: Example online shop showing how a real product would be catalogued. Replace with your own services' catalog-info.yaml files.
+  tags: [example]
+spec:
+  owner: product-engineering
+  domain: sample-products

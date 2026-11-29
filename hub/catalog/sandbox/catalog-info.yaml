@@ -1,0 +1,212 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: sandbox-dashboard
+  title: IDP dashboard
+  description: Flask web app where engineers create, open (browser terminal) and delete disposable VMs. Also serves the integration API used by this hub.
+  tags: [python, flask, kvm, libvirt]
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+    github.com/project-slug: Harsh-Trivedi03/disposable-vm-release
+    idp.local/slo-ids: sandbox-availability,sandbox-latency,sandbox-provisioning,sandbox-provisioning-speed,sandbox-cleanup
+  links:
+    - url: http://localhost:5000
+      title: Open the IDP dashboard
+      icon: dashboard
+    - url: http://localhost:7007/reliability
+      title: SLOs and error budgets
+      icon: dashboard
+    - url: https://github.com/Harsh-Trivedi03/disposable-vm-release
+      title: Source code
+      icon: github
+spec:
+  type: website
+  lifecycle: production
+  owner: platform-engineering
+  system: sandbox
+  providesApis: [sandbox-integration-api]
+  dependsOn:
+    - component:sandbox-vm-helper
+    - resource:sandbox-database
+    - resource:kvm-host
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: sandbox-vm-helper
+  title: Sandbox VM helper
+  description: Root-owned helper (via a narrow sudoers rule) that creates and deletes libvirt domains from an Ubuntu cloud image. The only privileged part of the platform.
+  tags: [bash, libvirt, security-boundary]
+spec:
+  type: service
+  lifecycle: production
+  owner: platform-engineering
+  system: sandbox
+  dependsOn: [resource:kvm-host]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: sandbox-expiry-worker
+  title: Sandbox expiry worker
+  description: systemd timer, every minute. Deletes VMs whose lifetime has ended so nothing runs forever.
+  tags: [systemd, cleanup]
+spec:
+  type: job
+  lifecycle: production
+  owner: platform-engineering
+  system: sandbox
+  dependsOn:
+    - component:sandbox-vm-helper
+    - resource:sandbox-database
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: sandbox-integration-api
+  title: Sandbox integration API
+  description: Token-protected API the IDP Portal uses to sync users and VMs, read SLIs, and create or release sandbox VMs.
+spec:
+  type: openapi
+  lifecycle: production
+  owner: platform-engineering
+  system: sandbox
+  definition: |
+    openapi: 3.0.3
+    info:
+      title: Sandbox integration API
+      version: 1.0.0
+      description: |
+        Machine-to-machine API of the IDP dashboard. Every call needs
+        `Authorization: Bearer <HUB_API_TOKEN>` (stored in /opt/disposable-vm/.env).
+        Without a configured token the API answers 404.
+    servers:
+      - url: http://localhost:5000/api/integration
+    security:
+      - bearer: []
+    components:
+      securitySchemes:
+        bearer:
+          type: http
+          scheme: bearer
+      schemas:
+        Error:
+          type: object
+          properties:
+            error: { type: string }
+        Counts:
+          type: object
+          properties:
+            total: { type: integer }
+            good: { type: integer }
+    paths:
+      /catalog:
+        get:
+          summary: Users and active VMs
+          responses:
+            '200':
+              description: Current users and VMs
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      generated_at: { type: string, format: date-time }
+                      users:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            username: { type: string }
+                            role: { type: string, enum: [admin, user] }
+                            active: { type: boolean }
+                      vms:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name: { type: string, example: disposable-1a2b3c4d }
+                            owner: { type: string }
+                            status: { type: string }
+                            memory_mb: { type: integer }
+                            vcpus: { type: integer }
+                            disk_gb: { type: integer }
+                            created_at: { type: string, format: date-time }
+                            expires_at: { type: string, format: date-time }
+      /slo:
+        get:
+          summary: SLI counts for the last N days and the last 24 hours
+          parameters:
+            - { name: days, in: query, schema: { type: integer, default: 30, minimum: 1, maximum: 90 } }
+            - { name: speed_threshold_s, in: query, schema: { type: integer, default: 180 } }
+            - { name: cleanup_grace_s, in: query, schema: { type: integer, default: 300 } }
+          responses:
+            '200':
+              description: Good/total event counts per indicator
+      /vms:
+        post:
+          summary: Create a sandbox VM for a dashboard user
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema:
+                  type: object
+                  required: [owner, memory_mb, vcpus, disk_gb, lifetime_minutes]
+                  properties:
+                    owner: { type: string, description: Active dashboard username }
+                    memory_mb: { type: integer, enum: [512, 1024, 1536] }
+                    vcpus: { type: integer, enum: [1, 2] }
+                    disk_gb: { type: integer, enum: [5, 10] }
+                    lifetime_minutes: { type: integer, enum: [30, 60, 240, 480] }
+                    ticket: { type: string, example: PROJ-123, description: Optional Jira key, written to the audit log }
+                    requested_by: { type: string, example: user:default/guest }
+          responses:
+            '201':
+              description: Created
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name: { type: string }
+                      owner: { type: string }
+                      ticket: { type: string, nullable: true }
+                      expires_at: { type: string, format: date-time }
+                      terminal_path: { type: string, example: /terminal/disposable-1a2b3c4d }
+            '400': { description: Invalid input, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+            '502': { description: Provisioning failed, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+      /vms/{name}:
+        delete:
+          summary: Release a sandbox VM (the owner must match; the admin may release any)
+          parameters:
+            - { name: name, in: path, required: true, schema: { type: string } }
+            - { name: owner, in: query, required: true, schema: { type: string } }
+          responses:
+            '200': { description: Released }
+            '403': { description: Not the owner }
+            '404': { description: Not an active managed VM }
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: kvm-host
+  title: KVM host (pilot laptop)
+  description: RHEL 10 host running libvirt/KVM. Pilot sizing for a team is 32 vCPU / 96 GB RAM / 500 GB SSD.
+  tags: [rhel, kvm]
+spec:
+  type: host
+  owner: platform-engineering
+  system: sandbox
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: sandbox-database
+  title: Sandbox database
+  description: SQLite database with VM records, users, audit log and SLI events.
+spec:
+  type: database
+  owner: platform-engineering
+  system: sandbox
+  dependsOn: [resource:kvm-host]

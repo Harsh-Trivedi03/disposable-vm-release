@@ -1,0 +1,90 @@
+# A sample engineering organisation for the demo. Rename or add teams as needed; dashboard users are added to sandbox-users
+# automatically by the IDP catalog provider.
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: homelab
+  title: Home Lab
+  description: Root of the sample organisation in the IDP Portal.
+spec:
+  type: organization
+  profile:
+    displayName: Home Lab
+  children: [engineering]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: engineering
+  title: Engineering
+  description: All engineering teams.
+spec:
+  type: department
+  parent: homelab
+  children: [platform-engineering, product-engineering, qa-engineering, devops-sre, information-security, sandbox-users]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform-engineering
+  title: Platform Engineering
+  description: "Owns the Internal Developer Platform: the sandbox VM service and the IDP Portal."
+spec:
+  type: team
+  parent: engineering
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: product-engineering
+  title: Product Engineering
+  description: Builds and runs the demo shop services.
+spec:
+  type: team
+  parent: engineering
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: qa-engineering
+  title: Quality Engineering
+  description: Test strategy, automation and release sign-off.
+spec:
+  type: team
+  parent: engineering
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: devops-sre
+  title: DevOps & SRE
+  description: CI/CD, infrastructure as code, monitoring, on-call.
+spec:
+  type: team
+  parent: engineering
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: information-security
+  title: Information Security
+  description: Security reviews, vulnerability management and audit evidence.
+spec:
+  type: team
+  parent: engineering
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: sandbox-users
+  title: Sandbox VM users
+  description: Everyone with an IDP dashboard account. Synced automatically every minute.
+spec:
+  type: team
+  parent: engineering
+  children: []

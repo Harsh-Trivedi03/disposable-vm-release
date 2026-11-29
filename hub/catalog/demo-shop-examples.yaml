@@ -1,0 +1,85 @@
+# EXAMPLE ENTRIES - a small demo shop showing the shape of a real catalog.
+# Replace with a catalog-info.yaml in each of your repositories and register
+# it from "Create > Register existing component" in the hub.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: shop-storefront
+  title: Storefront (example)
+  description: Example - customer-facing web shop.
+  tags: [example]
+  annotations:
+    idp.local/proposed-slos: "page loads under 3 s for 99.5% of requests"
+spec:
+  type: website
+  lifecycle: experimental
+  owner: product-engineering
+  system: demo-shop
+  consumesApis: [shop-orders-api]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: shop-orders-service
+  title: Orders service (example)
+  description: Example - stateless order API. A good candidate for testing on sandbox VMs.
+  tags: [example, stateless]
+  annotations:
+    idp.local/proposed-slos: "availability 99.9%; p95 latency under 500 ms"
+spec:
+  type: service
+  lifecycle: experimental
+  owner: product-engineering
+  system: demo-shop
+  providesApis: [shop-orders-api]
+  dependsOn: [component:shop-payments-service]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: shop-payments-service
+  title: Payments service (example)
+  description: Example - talks to an external payment provider.
+  tags: [example, stateless]
+spec:
+  type: service
+  lifecycle: experimental
+  owner: product-engineering
+  system: demo-shop
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: shop-nightly-reports
+  title: Nightly reports (example)
+  description: Example - batch job. Deadline-driven, so its SLO is "on time", not "fast".
+  tags: [example, batch]
+  annotations:
+    idp.local/proposed-slos: "99% of runs finished by 07:00"
+spec:
+  type: service
+  lifecycle: experimental
+  owner: product-engineering
+  system: demo-shop
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: shop-orders-api
+  title: Orders API (example)
+  description: Example API entry. Point definition at the real OpenAPI file in the service repository.
+  tags: [example]
+spec:
+  type: openapi
+  lifecycle: experimental
+  owner: product-engineering
+  system: demo-shop
+  definition: |
+    openapi: 3.0.3
+    info: { title: Orders API (example), version: 0.0.1 }
+    paths:
+      /orders:
+        post:
+          summary: Place an order
+          responses:
+            '201': { description: Order created }

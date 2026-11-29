@@ -1,0 +1,44 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: release-sandbox-vm
+  title: Release a sandbox VM
+  description: Delete a sandbox VM you no longer need, so the capacity is free for others. Only its owner (or the dashboard admin) can release it.
+  tags: [sandbox, vm, self-service]
+spec:
+  owner: group:default/platform-engineering
+  type: environment
+  parameters:
+    - title: Which Sandbox VM
+      required: [vm, owner]
+      properties:
+        vm:
+          title: Sandbox VM
+          type: string
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              - kind: Resource
+                spec.type: sandbox-vm
+        owner:
+          title: You are
+          type: string
+          description: Must be the owner of the Sandbox VM, or the dashboard admin.
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              - kind: User
+                metadata.tags: active
+  steps:
+    - id: release
+      name: Delete the VM
+      action: sandbox:vm:release
+      input:
+        vm: ${{ parameters.vm }}
+        owner: ${{ parameters.owner }}
+  output:
+    text:
+      - title: Done
+        content: '**${{ steps.release.output.name }}** has been deleted. It disappears from the catalog within a minute.'

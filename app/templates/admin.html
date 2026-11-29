@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Admin Panel - Disposable VM Platform</title>
+    <title>Admin Panel - Internal Developer Platform</title>
 
     <style>
         :root {
@@ -303,6 +303,9 @@
         <div class="header-actions">
             <span class="muted small" id="updated">Loading…</span>
             <button class="btn btn-light" id="pause-btn" type="button">Pause live updates</button>
+            {% if hub_url %}
+            <a class="btn btn-light" href="{{ hub_url }}" target="_blank" rel="noopener">IDP Portal</a>
+            {% endif %}
             <a class="btn btn-blue" href="{{ url_for('main.dashboard') }}">Back to dashboard</a>
             <form method="POST" action="{{ url_for('auth.logout') }}" style="margin:0;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

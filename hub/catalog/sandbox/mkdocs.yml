@@ -1,0 +1,10 @@
+site_name: IDP
+site_description: Disposable VMs for development and testing
+nav:
+  - Overview: index.md
+  - Using IDP: using.md
+  - SLOs: slos.md
+  - Runbook: runbook.md
+  - Integration API: api.md
+plugins:
+  - techdocs-core

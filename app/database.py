@@ -60,6 +60,20 @@ def init_db():
             )
         """)
 
+        # Service-level indicator events (VM create/delete outcome and
+        # duration). Read by the IDP Portal for SLO reporting.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS sli_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                ok INTEGER NOT NULL,
+                duration_ms INTEGER,
+                actor TEXT,
+                source TEXT,
+                timestamp TEXT NOT NULL
+            )
+        """)
+
         # Upgrade: record which dashboard user owns each VM.
         if "owner" not in _column_names(conn, "virtual_machines"):
             try:
@@ -84,6 +98,25 @@ def log_event(vm_name, action, details=""):
             details,
             datetime.now(timezone.utc).isoformat()
         ))
+
+
+def record_sli(kind, ok, duration_ms=None, actor=None, source=None):
+    """Store one SLI event. Never raises: SLO reporting must not be able
+    to break a VM operation."""
+    try:
+        with get_db() as conn:
+            conn.execute("""
+                INSERT INTO sli_events
+                (kind, ok, duration_ms, actor, source, timestamp)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (
+                kind, 1 if ok else 0,
+                None if duration_ms is None else int(duration_ms),
+                actor, source,
+                datetime.now(timezone.utc).isoformat()
+            ))
+    except Exception:
+        pass
 
 
 def get_all_vms():

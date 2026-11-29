@@ -1,0 +1,50 @@
+# IDP Portal: Backstage + PostgreSQL. Managed by deploy-hub.sh.
+name: idp-portal
+
+services:
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    container_name: idp-portal-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: backstage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run deploy-hub.sh}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U backstage"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 256m
+    security_opt: [no-new-privileges:true]
+
+  backstage:
+    build: .
+    image: idp-portal:latest
+    container_name: idp-portal-backstage
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: backstage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run deploy-hub.sh}
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:?run deploy-hub.sh}
+      SANDBOX_API_URL: http://host.docker.internal:5000/api/integration
+      SANDBOX_HEALTH_URL: http://host.docker.internal:5000/health
+      SANDBOX_PUBLIC_URL: http://localhost:5000
+      TZ: Asia/Kolkata
+      NODE_OPTIONS: --max-old-space-size=1024
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:7007:7007"     # this laptop only
+    mem_limit: 1536m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  pgdata:
