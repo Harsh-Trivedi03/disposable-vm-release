@@ -114,6 +114,28 @@
             padding: 9px 14px;
         }
 
+        .header-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .who { font-size: 13px; color: #64748b; }
+
+        .admin-link {
+            display: inline-block;
+            background: #2563eb;
+            color: white;
+            padding: 9px 14px;
+            border-radius: 7px;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .admin-link:hover { opacity: 0.9; }
+
         table {
             width: 100%;
             border-collapse: collapse;
@@ -169,10 +191,14 @@
             </div>
         </div>
 
-        <div>
+        <div class="header-actions">
             <span class="status">● Host connected</span>
+            <span class="who">Signed in as <strong>{{ user.username }}</strong>{% if is_admin %} (admin){% endif %}</span>
+            {% if is_admin %}
+            <a class="admin-link" href="{{ url_for('admin.panel') }}">Admin Panel</a>
+            {% endif %}
             <form method="POST" action="{{ url_for('auth.logout') }}"
-                  style="display:inline-block; margin-left:8px;">
+                  style="display:inline-block;">
                 <input type="hidden" name="csrf_token"
                        value="{{ csrf_token() }}">
                 <button class="logout" type="submit">Logout</button>
@@ -249,6 +275,7 @@
             <thead>
                 <tr>
                     <th>Name</th>
+                    {% if is_admin %}<th>Owner</th>{% endif %}
                     <th>Status</th>
                     <th>IP Address</th>
                     <th>Memory</th>
@@ -267,6 +294,10 @@
                             <br><span class="muted">Existing VM</span>
                         {% endif %}
                     </td>
+
+                    {% if is_admin %}
+                    <td>{{ vm.owner or "—" }}</td>
+                    {% endif %}
 
                     <td class="{{ 'running' if vm.state == 'running' else 'stopped' }}">
                         {{ vm.state }}

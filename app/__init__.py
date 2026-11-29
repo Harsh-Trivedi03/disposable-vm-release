@@ -17,12 +17,23 @@ def create_app():
 
     csrf.init_app(app)
 
+    # Make sure the users table and VM owner column exist
+    # (idempotent; the installer also runs this).
+    from app.database import init_db
+
+    try:
+        init_db()
+    except Exception:
+        app.logger.exception("Database schema check failed")
+
     from app.auth import auth
     from app.routes import main
+    from app.admin import admin
     from app.terminal import register_terminal_routes
 
     app.register_blueprint(auth)
     app.register_blueprint(main)
+    app.register_blueprint(admin)
 
     register_terminal_routes(app)
 

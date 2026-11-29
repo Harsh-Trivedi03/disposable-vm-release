@@ -32,7 +32,7 @@ def call_helper(payload):
     return response
 
 
-def create_vm(memory_mb, vcpus, disk_gb, lifetime_minutes):
+def create_vm(memory_mb, vcpus, disk_gb, lifetime_minutes, owner=None):
     if type(memory_mb) is not int or memory_mb not in (512, 1024, 1536):
         raise ValueError("Unsupported memory size")
 
@@ -60,8 +60,8 @@ def create_vm(memory_mb, vcpus, disk_gb, lifetime_minutes):
             conn.execute("""
                 INSERT INTO virtual_machines
                 (name, memory_mb, vcpus, disk_gb, status,
-                 created_at, expires_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                 created_at, expires_at, owner)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 result["name"],
                 memory_mb,
@@ -69,7 +69,8 @@ def create_vm(memory_mb, vcpus, disk_gb, lifetime_minutes):
                 disk_gb,
                 "running",
                 now.isoformat(),
-                expires.isoformat()
+                expires.isoformat(),
+                owner
             ))
 
             conn.execute("""
@@ -79,7 +80,8 @@ def create_vm(memory_mb, vcpus, disk_gb, lifetime_minutes):
             """, (
                 result["name"],
                 "created",
-                f"RAM={memory_mb}MB CPU={vcpus} Disk={disk_gb}GB",
+                f"RAM={memory_mb}MB CPU={vcpus} Disk={disk_gb}GB "
+                f"Owner={owner or 'unknown'}",
                 now.isoformat()
             ))
 

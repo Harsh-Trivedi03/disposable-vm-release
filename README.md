@@ -39,6 +39,31 @@ Available VM settings:
 
 The expiry timer checks for expired VMs once per minute.
 
+## Users and the admin panel
+
+The administrator account (created during installation, stored in `.env`) can open **Admin Panel** from the dashboard at `http://<host-lan-ip>:5000/admin/`.
+
+The admin panel shows:
+
+- **Host capacity** for CPU, RAM and storage: how much is used by disposable VMs, how much is reserved for the host, and how much remains for new VMs.
+- **Live host usage**: a CPU and RAM chart that refreshes every 10 seconds.
+- **Users**: each user's running and total VMs, vCPU, RAM and disk usage. Add users, disable or enable them, reset passwords, or delete them.
+- **All virtual machines**: every disposable VM, its owner, IP address, allocated and actual RAM, disk used and provisioned, and time left.
+
+Ordinary users sign in on the same login page. They see, open terminals for and delete only their own VMs. Disabling a user signs them out immediately; their running VMs continue until they expire. A user with active VMs cannot be deleted.
+
+### Host reserve
+
+The host reserve is for planning only. It never blocks VM creation; the existing limit of 2 active VMs still applies. Defaults are 25% of each resource, with a minimum of 1 vCPU, 2048 MB RAM and 20 GB disk. To change them, add any of these lines to `/opt/disposable-vm/.env` and restart the dashboard:
+
+```
+HOST_RESERVED_VCPUS=1
+HOST_RESERVED_MEMORY_MB=3072
+HOST_RESERVED_DISK_GB=25
+```
+
+For RAM and storage, the host share is the reserve or what the host is actually using, whichever is larger, so "remaining" never shows more than is actually free.
+
 ## Network access
 
 The dashboard listens on TCP port 5000. The installer adds firewalld rules for private IPv4 client networks. Router or hotspot client isolation may still prevent access.

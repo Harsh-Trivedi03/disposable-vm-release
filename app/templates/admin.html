@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin Panel - Disposable VM Platform</title>
+
+    <style>
+        :root {
+            --surface: #ffffff;
+            --page: #f3f5f9;
+            --ink: #172033;
+            --ink-2: #64748b;
+            --line: #edf0f4;
+            --vm: #257de0;          /* series 1 - disposable VMs */
+            --host: #f47230;        /* series 2 - host reserve */
+            --free: #e2e8f0;        /* neutral - remaining */
+            --cpu-line: #257de0;
+            --ram-line: #f47230;
+            --critical: #dc3c3d;
+            --good: #15803d;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            background: var(--page);
+            color: var(--ink);
+            font-family: Arial, sans-serif;
+        }
+
+        .container { max-width: 1250px; margin: auto; }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        h1 { margin: 0; font-size: 27px; }
+        h2 { margin: 0 0 4px; font-size: 19px; }
+        h3 { margin: 0; font-size: 15px; }
+
+        .subtitle, .muted { color: var(--ink-2); }
+        .subtitle { margin-top: 8px; }
+        .small { font-size: 12px; }
+
+        .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+        .panel {
+            background: var(--surface);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 22px;
+            box-shadow: 0 2px 12px #00000008;
+        }
+
+        .panel-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+
+        .btn, button {
+            display: inline-block;
+            padding: 9px 14px;
+            border-radius: 7px;
+            border: none;
+            cursor: pointer;
+            background: var(--ink);
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+            text-decoration: none;
+            font-family: inherit;
+        }
+
+        .btn:hover, button:hover { opacity: 0.9; }
+        .btn-blue { background: #2563eb; }
+        .btn-red { background: #b91c1c; }
+        .btn-light { background: #e2e8f0; color: var(--ink); }
+        .btn-sm { padding: 6px 10px; font-size: 12px; }
+
+        .message { padding: 12px; margin-bottom: 10px; background: #e0f2fe; border-radius: 7px; }
+        .error-box { padding: 12px; margin-bottom: 10px; background: #fee2e2; color: #991b1b; border-radius: 7px; }
+
+        /* ----- capacity cards ----- */
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 18px;
+        }
+
+        .card {
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 18px;
+        }
+
+        .card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+
+        .total { font-size: 13px; color: var(--ink-2); }
+
+        .seg-bar {
+            display: flex;
+            gap: 2px;
+            height: 28px;
+            margin-bottom: 14px;
+        }
+
+        .seg {
+            height: 100%;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            padding-left: 6px;
+            font-size: 12px;
+            font-weight: bold;
+            white-space: nowrap;
+            min-width: 0;
+            cursor: default;
+            outline-offset: 2px;
+        }
+
+        .seg.vm { background: var(--vm); color: #ffffff; }
+        .seg.host { background: var(--host); color: #191919; }
+        .seg.free { background: var(--free); color: #334155; }
+
+        .legend { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .legend td { padding: 5px 0; border-bottom: 1px solid var(--line); }
+        .legend tr:last-child td { border-bottom: none; }
+        .legend td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .legend td.pct { text-align: right; color: var(--ink-2); width: 48px; font-variant-numeric: tabular-nums; }
+
+        .swatch {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 3px;
+            margin-right: 7px;
+            vertical-align: -1px;
+        }
+
+        .swatch.vm { background: var(--vm); }
+        .swatch.host { background: var(--host); }
+        .swatch.free { background: var(--free); }
+
+        .card-foot { margin-top: 12px; font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+
+        .live-pill {
+            display: inline-block;
+            background: #f1f5f9;
+            border-radius: 20px;
+            padding: 3px 9px;
+            font-size: 12px;
+            color: var(--ink);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .warn {
+            margin-top: 10px;
+            font-size: 12px;
+            color: var(--critical);
+            font-weight: bold;
+        }
+
+        /* ----- live chart ----- */
+        .chart-wrap { position: relative; overflow-x: auto; }
+        #live-chart { display: block; width: 100%; min-width: 520px; height: 240px; }
+        .chart-legend { display: flex; gap: 18px; font-size: 13px; margin-bottom: 8px; }
+        .chart-legend span { display: inline-flex; align-items: center; }
+        .line-key { display: inline-block; width: 16px; height: 2px; margin-right: 7px; border-radius: 1px; }
+
+        #tooltip {
+            position: fixed;
+            pointer-events: none;
+            background: #172033;
+            color: #fff;
+            font-size: 12px;
+            line-height: 1.5;
+            padding: 7px 10px;
+            border-radius: 6px;
+            box-shadow: 0 4px 14px #0003;
+            z-index: 10;
+            max-width: 260px;
+        }
+
+        /* ----- tables ----- */
+        .table-wrap { overflow-x: auto; }
+
+        table.data {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+
+        table.data th, table.data td {
+            padding: 11px 10px;
+            border-bottom: 1px solid var(--line);
+            font-size: 13px;
+            vertical-align: top;
+        }
+
+        table.data th {
+            color: var(--ink-2);
+            text-transform: uppercase;
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        table.data td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+        .state-running { color: var(--good); font-weight: bold; }
+        .state-other { color: #b45309; font-weight: bold; }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: bold;
+            background: #e2e8f0;
+            color: #334155;
+        }
+
+        .badge.admin { background: #dbeafe; color: #1e40af; }
+        .badge.off { background: #fee2e2; color: #991b1b; }
+        .badge.on { background: #dcfce7; color: #166534; }
+
+        .row-actions { display: flex; flex-wrap: nowrap; gap: 6px; align-items: flex-start; }
+        .row-actions form { margin: 0; }
+
+        details.pw summary {
+            list-style: none;
+            cursor: pointer;
+        }
+
+        details.pw summary::-webkit-details-marker { display: none; }
+
+        details.pw[open] form {
+            margin-top: 8px;
+            display: grid;
+            gap: 6px;
+            min-width: 200px;
+        }
+
+        input[type=text], input[type=password] {
+            width: 100%;
+            padding: 9px;
+            border: 1px solid #cbd5e1;
+            border-radius: 7px;
+            font-size: 13px;
+            font-family: inherit;
+        }
+
+        .add-user {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+            gap: 10px;
+            align-items: end;
+            margin-top: 18px;
+            padding-top: 18px;
+            border-top: 1px solid var(--line);
+        }
+
+        label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 5px; }
+
+        @media (max-width: 950px) {
+            .cards { grid-template-columns: 1fr; }
+            .add-user { grid-template-columns: 1fr 1fr; }
+        }
+
+        @media (max-width: 550px) {
+            body { padding: 16px; }
+            .add-user { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <header>
+        <div>
+            <h1>Admin Panel</h1>
+            <div class="subtitle">Host capacity, users and their virtual machines</div>
+        </div>
+
+        <div class="header-actions">
+            <span class="muted small" id="updated">Loading…</span>
+            <button class="btn btn-light" id="pause-btn" type="button">Pause live updates</button>
+            <a class="btn btn-blue" href="{{ url_for('main.dashboard') }}">Back to dashboard</a>
+            <form method="POST" action="{{ url_for('auth.logout') }}" style="margin:0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit">Logout</button>
+            </form>
+        </div>
+    </header>
+
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <div class="message">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <div id="errors"></div>
+
+    <!-- ===== Host capacity ===== -->
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Host capacity</h2>
+                <div class="muted small">How each resource is split between disposable VMs, the host itself, and what is still free for new VMs.</div>
+            </div>
+        </div>
+
+        <div class="cards" id="cards">
+            <div class="muted">Loading host resources…</div>
+        </div>
+
+        <p class="muted small" style="margin:16px 0 0;">
+            The host reserve is shown for planning only. It does not block VM creation; the existing limit of 2 active VMs still applies.
+            For RAM and storage, the host share is the reserve or what the host is really using right now, whichever is larger.
+        </p>
+    </section>
+
+    <!-- ===== Live usage ===== -->
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Live host usage</h2>
+                <div class="muted small">Total CPU and RAM in use on the host, sampled every 10 seconds while this page is open.</div>
+            </div>
+        </div>
+
+        <div class="chart-legend">
+            <span><i class="line-key" style="background:var(--cpu-line)"></i>CPU in use</span>
+            <span><i class="line-key" style="background:var(--ram-line)"></i>RAM in use</span>
+        </div>
+
+        <div class="chart-wrap">
+            <svg id="live-chart" role="img" aria-label="Host CPU and RAM usage over time"></svg>
+        </div>
+    </section>
+
+    <!-- ===== Users ===== -->
+    <section class="panel" id="users">
+        <div class="panel-head">
+            <div>
+                <h2>Users</h2>
+                <div class="muted small">Resources each user is holding right now. CPU and RAM count running VMs; disk counts every VM.</div>
+            </div>
+        </div>
+
+        <div class="table-wrap">
+            <table class="data">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Status</th>
+                        <th>VMs (running / total)</th>
+                        <th>vCPU</th>
+                        <th>RAM</th>
+                        <th>Disk used / provisioned</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="users-body">
+                    <tr><td colspan="7" class="muted">Loading…</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <form class="add-user" method="POST" action="{{ url_for('admin.add_user') }}" autocomplete="off">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div>
+                <label for="new-username">New username</label>
+                <input type="text" id="new-username" name="username" required
+                       pattern="[A-Za-z0-9_.\-]{3,32}" maxlength="32"
+                       title="3-32 characters: letters, numbers, dot, underscore or hyphen">
+            </div>
+            <div>
+                <label for="new-password">Password (min {{ min_password_length }})</label>
+                <input type="password" id="new-password" name="password" required
+                       minlength="{{ min_password_length }}" autocomplete="new-password">
+            </div>
+            <div>
+                <label for="new-confirm">Confirm password</label>
+                <input type="password" id="new-confirm" name="confirm" required
+                       minlength="{{ min_password_length }}" autocomplete="new-password">
+            </div>
+            <div>
+                <button type="submit">Add user</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- ===== VMs ===== -->
+    <section class="panel" id="vms">
+        <div class="panel-head">
+            <div>
+                <h2>All virtual machines</h2>
+                <div class="muted small">Every disposable VM on this host and the user who owns it.</div>
+            </div>
+        </div>
+
+        <div class="table-wrap">
+            <table class="data">
+                <thead>
+                    <tr>
+                        <th>VM</th>
+                        <th>Owner</th>
+                        <th>Status</th>
+                        <th>IP</th>
+                        <th>vCPU</th>
+                        <th>RAM (allocated / in use)</th>
+                        <th>Disk used / provisioned</th>
+                        <th>Time left</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="vms-body">
+                    <tr><td colspan="9" class="muted">Loading…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+</div>
+
+<div id="tooltip" hidden></div>
+
+<script>
+(function () {
+    "use strict";
+
+    const CSRF = {{ csrf_token() | tojson }};
+    const STATS_URL = {{ url_for('admin.api_stats') | tojson }};
+    const URLS = {
+        toggle: {{ url_for('admin.toggle_user', username='__U__') | tojson }},
+        password: {{ url_for('admin.reset_password', username='__U__') | tojson }},
+        remove: {{ url_for('admin.remove_user', username='__U__') | tojson }},
+        deleteVm: {{ url_for('main.delete', name='__V__') | tojson }},
+        terminal: {{ url_for('terminal_page', name='__V__') | tojson }},
+    };
+    const MIN_PW = {{ min_password_length | tojson }};
+    const REFRESH_MS = 10000;
+    const HISTORY_LIMIT = 180;          // 30 minutes at 10 s
+    const HISTORY_KEY = "dvm-admin-history";
+
+    let paused = false;
+    let timer = null;
+    let history = [];
+
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(HISTORY_KEY) || "[]");
+        if (Array.isArray(saved)) history = saved.slice(-HISTORY_LIMIT);
+    } catch (e) { history = []; }
+
+    // ---------- helpers ----------
+    function esc(value) {
+        return String(value ?? "").replace(/[&<>"']/g, ch => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[ch]);
+    }
+
+    function gib(bytes, digits) {
+        if (bytes === null || bytes === undefined) return "—";
+        const value = bytes / 1073741824;
+        const d = digits ?? (value < 10 ? 1 : 0);
+        return value.toFixed(d) + " GiB";
+    }
+
+    function mib(bytes) {
+        if (bytes === null || bytes === undefined) return "—";
+        return Math.round(bytes / 1048576).toLocaleString() + " MB";
+    }
+
+    function vcpu(n) {
+        const v = Math.round(n * 10) / 10;
+        return v + " vCPU";
+    }
+
+    function pct(part, total) {
+        if (!total) return "0%";
+        return Math.round(100 * part / total) + "%";
+    }
+
+    function duration(minutes) {
+        if (minutes < 60) return minutes + " min";
+        const h = Math.floor(minutes / 60), mm = minutes % 60;
+        if (h < 48) return h + " h " + mm + " min";
+        return Math.floor(h / 24) + " days";
+    }
+
+    function url(template, key, value) {
+        return template.replace(key, encodeURIComponent(value));
+    }
+
+    function postForm(action, inner, confirmText, buttonText, btnClass) {
+        const onsubmit = confirmText
+            ? ` onsubmit="return confirm(${esc(JSON.stringify(confirmText))});"`
+            : "";
+        return `<form method="POST" action="${esc(action)}"${onsubmit}>
+            <input type="hidden" name="csrf_token" value="${esc(CSRF)}">
+            ${inner || ""}
+            <button class="btn btn-sm ${btnClass || ""}" type="submit">${esc(buttonText)}</button>
+        </form>`;
+    }
+
+    // ---------- tooltip ----------
+    const tooltip = document.getElementById("tooltip");
+
+    function showTip(html, x, y) {
+        tooltip.innerHTML = html;
+        tooltip.hidden = false;
+        const rect = tooltip.getBoundingClientRect();
+        let left = x + 14;
+        let top = y + 14;
+        if (left + rect.width > window.innerWidth - 8) left = x - rect.width - 14;
+        if (top + rect.height > window.innerHeight - 8) top = y - rect.height - 14;
+        tooltip.style.left = Math.max(8, left) + "px";
+        tooltip.style.top = Math.max(8, top) + "px";
+    }
+
+    function hideTip() { tooltip.hidden = true; }
+
+    // ---------- capacity cards ----------
+    function card(title, data, fmt, opts) {
+        const total = data.total || 0;
+        const parts = [
+            { key: "vm", name: "Disposable VMs", value: data.vm },
+            { key: "host", name: opts.hostName, value: data.host },
+            { key: "free", name: "Remaining for VMs", value: data.remaining },
+        ];
+
+        const denom = Math.max(total, data.vm + data.host);
+        const bar = parts.map(p => {
+            if (!p.value || p.value <= 0) return "";
+            const share = 100 * p.value / denom;
+            const label = share >= 12 ? pct(p.value, total) : "";
+            const tip = `<strong>${esc(p.name)}</strong><br>${esc(fmt(p.value))} · ${pct(p.value, total)} of ${esc(fmt(total))}`;
+            return `<div class="seg ${p.key}" style="flex:${share} 1 0"
+                        tabindex="0" role="img"
+                        aria-label="${esc(p.name)}: ${esc(fmt(p.value))}, ${pct(p.value, total)}"
+                        data-tip="${esc(tip)}">${label}</div>`;
+        }).join("");
+
+        const legend = parts.map(p => `
+            <tr>
+                <td><i class="swatch ${p.key}"></i>${esc(p.name)}</td>
+                <td class="num">${esc(fmt(p.value))}</td>
+                <td class="pct">${pct(p.value, total)}</td>
+            </tr>`).join("");
+
+        const live = data.live_percent === null || data.live_percent === undefined
+            ? ""
+            : `<span class="live-pill">${opts.liveLabel}: ${data.live_percent}%</span>`;
+
+        const warn = data.overcommitted > 0
+            ? `<div class="warn" role="status">⚠ Over-committed by ${esc(fmt(data.overcommitted))}: VMs plus host need more than the host has.</div>`
+            : "";
+
+        return `<div class="card">
+            <div class="card-top">
+                <h3>${esc(title)}</h3>
+                <span class="total">Total ${esc(fmt(total))}</span>
+            </div>
+            <div class="seg-bar" aria-label="${esc(title)} allocation">${bar}</div>
+            <table class="legend">${legend}</table>
+            ${warn}
+            <div class="card-foot">${live}${opts.foot ? "<br>" + opts.foot : ""}</div>
+        </div>`;
+    }
+
+    function renderCards(host) {
+        const el = document.getElementById("cards");
+        if (!host) {
+            el.innerHTML = `<div class="muted">Host resources are unavailable.</div>`;
+            return;
+        }
+
+        const c = host.cpu, m = host.memory, d = host.disk;
+
+        el.innerHTML =
+            card("CPU", c, vcpu, {
+                hostName: "Reserved for host",
+                liveLabel: "Host CPU busy now",
+                foot: `Host reserve: ${esc(vcpu(c.reserved))}. VMs count their allocated vCPUs while running.`,
+            }) +
+            card("RAM", m, v => gib(v, 1), {
+                hostName: "Host (reserved / in use)",
+                liveLabel: "RAM in use now",
+                foot: `Host reserve ${esc(gib(m.reserved, 1))} · host really using ${esc(gib(m.host_in_use, 1))}.`,
+            }) +
+            card("Storage", d, v => gib(v), {
+                hostName: "Host (reserved / in use)",
+                liveLabel: "Disk in use now",
+                foot: `Filesystem of ${esc(d.path)}. Host reserve ${esc(gib(d.reserved))} · host files ${esc(gib(d.host_in_use))}. ` +
+                      `VM disks provisioned (maximum size): ${esc(gib(d.vm_provisioned))}.`,
+            });
+
+        el.querySelectorAll(".seg").forEach(seg => {
+            seg.addEventListener("mousemove", e => showTip(seg.dataset.tip, e.clientX, e.clientY));
+            seg.addEventListener("mouseleave", hideTip);
+            seg.addEventListener("focus", () => {
+                const r = seg.getBoundingClientRect();
+                showTip(seg.dataset.tip, r.left, r.bottom);
+            });
+            seg.addEventListener("blur", hideTip);
+        });
+    }
+
+    // ---------- live line chart ----------
+    const svg = document.getElementById("live-chart");
+    const SVG_NS = "http://www.w3.org/2000/svg";
+
+    function renderChart() {
+        const width = Math.max(520, svg.clientWidth || 800);
+        const height = 240;
+        const m = { top: 12, right: 96, bottom: 26, left: 40 };
+        const w = width - m.left - m.right;
+        const h = height - m.top - m.bottom;
+
+        svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+        const y = v => m.top + h - (v / 100) * h;
+        const n = history.length;
+        const x = i => m.left + (n <= 1 ? w : (i / (n - 1)) * w);
+
+        let out = "";
+
+        // recessive grid + y ticks
+        [0, 25, 50, 75, 100].forEach(t => {
+            out += `<line x1="${m.left}" x2="${m.left + w}" y1="${y(t)}" y2="${y(t)}" stroke="#edf0f4" stroke-width="1"/>`;
+            out += `<text x="${m.left - 8}" y="${y(t) + 4}" text-anchor="end" font-size="11" fill="#64748b">${t}%</text>`;
+        });
+
+        if (n === 0) {
+            out += `<text x="${m.left + w / 2}" y="${m.top + h / 2}" text-anchor="middle" font-size="13" fill="#64748b">Collecting samples…</text>`;
+            svg.innerHTML = out;
+            return;
+        }
+
+        // x labels: first and last time
+        const fmtTime = ts => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        out += `<text x="${m.left}" y="${height - 6}" font-size="11" fill="#64748b">${esc(fmtTime(history[0].t))}</text>`;
+        out += `<text x="${m.left + w}" y="${height - 6}" text-anchor="end" font-size="11" fill="#64748b">${esc(fmtTime(history[n - 1].t))}</text>`;
+
+        const series = [
+            { key: "cpu", color: "var(--cpu-line)", label: "CPU" },
+            { key: "mem", color: "var(--ram-line)", label: "RAM" },
+        ];
+
+        series.forEach(s => {
+            const pts = history
+                .map((p, i) => p[s.key] === null || p[s.key] === undefined ? null : `${x(i).toFixed(1)},${y(p[s.key]).toFixed(1)}`)
+                .filter(Boolean);
+            if (pts.length > 1) {
+                out += `<polyline points="${pts.join(" ")}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+            }
+        });
+
+        // end labels (direct labels), nudged only if they collide
+        const last = history[n - 1];
+        const ends = series
+            .filter(s => last[s.key] !== null && last[s.key] !== undefined)
+            .map(s => ({ ...s, v: last[s.key], ty: y(last[s.key]) }));
+        if (ends.length === 2 && Math.abs(ends[0].ty - ends[1].ty) < 14) {
+            const mid = (ends[0].ty + ends[1].ty) / 2;
+            const upper = ends[0].ty <= ends[1].ty ? 0 : 1;
+            ends[upper].ty = mid - 7;
+            ends[1 - upper].ty = mid + 7;
+        }
+        ends.forEach(e => {
+            out += `<circle cx="${x(n - 1)}" cy="${y(e.v)}" r="4" fill="${e.color}" stroke="#fff" stroke-width="2"/>`;
+            out += `<text x="${x(n - 1) + 9}" y="${e.ty + 4}" font-size="12" fill="#172033">${esc(e.label)} ${e.v}%</text>`;
+        });
+
+        // crosshair layer
+        out += `<line id="xhair" y1="${m.top}" y2="${m.top + h}" stroke="#94a3b8" stroke-width="1" visibility="hidden"/>`;
+        out += `<rect id="hit" x="${m.left}" y="${m.top}" width="${w}" height="${h}" fill="transparent"/>`;
+
+        svg.innerHTML = out;
+
+        const hit = svg.querySelector("#hit");
+        const xhair = svg.querySelector("#xhair");
+
+        hit.addEventListener("mousemove", e => {
+            const rect = svg.getBoundingClientRect();
+            const scale = width / rect.width;
+            const px = (e.clientX - rect.left) * scale;
+            const i = n <= 1 ? 0 : Math.round(((px - m.left) / w) * (n - 1));
+            const idx = Math.min(n - 1, Math.max(0, i));
+            const p = history[idx];
+            xhair.setAttribute("x1", x(idx));
+            xhair.setAttribute("x2", x(idx));
+            xhair.setAttribute("visibility", "visible");
+            showTip(
+                `<strong>${esc(new Date(p.t).toLocaleTimeString())}</strong><br>` +
+                `CPU in use: ${p.cpu ?? "—"}%<br>RAM in use: ${p.mem ?? "—"}%`,
+                e.clientX, e.clientY
+            );
+        });
+
+        hit.addEventListener("mouseleave", () => {
+            xhair.setAttribute("visibility", "hidden");
+            hideTip();
+        });
+    }
+
+    // ---------- users table ----------
+    function renderUsers(users) {
+        const body = document.getElementById("users-body");
+        if (!users.length) {
+            body.innerHTML = `<tr><td colspan="7" class="muted">No users.</td></tr>`;
+            return;
+        }
+
+        body.innerHTML = users.map(u => {
+            let status;
+            if (u.role === "admin") status = `<span class="badge admin">Administrator</span>`;
+            else if (u.role === "unknown") status = `<span class="badge">Not an account</span>`;
+            else status = u.is_active
+                ? `<span class="badge on">Active</span>`
+                : `<span class="badge off">Disabled</span>`;
+
+            let actions = `<span class="muted small">—</span>`;
+
+            if (u.role === "admin") {
+                actions = `<span class="muted small">Managed in .env</span>`;
+            } else if (u.role === "user") {
+                const pwInner = `
+                    <input type="password" name="password" placeholder="New password" required minlength="${MIN_PW}" autocomplete="new-password">
+                    <input type="password" name="confirm" placeholder="Confirm password" required minlength="${MIN_PW}" autocomplete="new-password">`;
+
+                actions = `<div class="row-actions">
+                    ${postForm(url(URLS.toggle, "__U__", u.username), "",
+                        u.is_active ? `Disable ${u.username}? They will be signed out and cannot create VMs. Their existing VMs keep running until they expire.` : null,
+                        u.is_active ? "Disable" : "Enable", "btn-light")}
+                    <details class="pw">
+                        <summary class="btn btn-sm btn-light">Reset password</summary>
+                        ${postForm(url(URLS.password, "__U__", u.username), pwInner, null, "Save password", "")}
+                    </details>
+                    ${postForm(url(URLS.remove, "__U__", u.username), "",
+                        `Delete user ${u.username}? This cannot be undone.`, "Delete", "btn-red")}
+                </div>`;
+            }
+
+            return `<tr>
+                <td><strong>${esc(u.username)}</strong></td>
+                <td>${status}</td>
+                <td class="num">${u.running} / ${u.vm_count}</td>
+                <td class="num">${u.vcpus}</td>
+                <td class="num">${mib(u.memory_bytes)}</td>
+                <td class="num">${gib(u.disk_used_bytes, 2)} / ${gib(u.disk_provisioned_bytes, 0)}</td>
+                <td>${actions}</td>
+            </tr>`;
+        }).join("");
+    }
+
+    // ---------- VMs table ----------
+    function renderVms(vms) {
+        const body = document.getElementById("vms-body");
+        if (!vms.length) {
+            body.innerHTML = `<tr><td colspan="9" class="muted">No disposable VMs on this host.</td></tr>`;
+            return;
+        }
+
+        body.innerHTML = vms.map(vm => {
+            const stateClass = vm.state === "running" ? "state-running" : "state-other";
+            const ram = `${mib(vm.memory_bytes)} / ${vm.memory_rss_bytes ? mib(vm.memory_rss_bytes) : "—"}`;
+            const disk = `${gib(vm.disk_used_bytes, 2)} / ${gib(vm.disk_provisioned_bytes, 0)}`;
+            const left = vm.remaining_minutes === null || vm.remaining_minutes === undefined
+                ? `<span class="muted">—</span>` : esc(duration(vm.remaining_minutes));
+
+            let actions = `<span class="muted small">Not registered</span>`;
+            if (vm.registered) {
+                const term = vm.state === "running"
+                    ? `<a class="btn btn-sm btn-blue" href="${esc(url(URLS.terminal, "__V__", vm.name))}">Terminal</a>`
+                    : "";
+                actions = `<div class="row-actions">${term}
+                    ${postForm(url(URLS.deleteVm, "__V__", vm.name),
+                        `<input type="hidden" name="next" value="admin">`,
+                        `Permanently delete ${vm.name} (owner: ${vm.owner || "unknown"}) and its disk?`,
+                        "Delete", "btn-red")}
+                </div>`;
+            }
+
+            return `<tr>
+                <td><strong>${esc(vm.name)}</strong></td>
+                <td>${esc(vm.owner || "—")}</td>
+                <td class="${stateClass}">${esc(vm.state)}</td>
+                <td>${esc(vm.ip || "—")}</td>
+                <td class="num">${vm.vcpus}</td>
+                <td class="num">${ram}</td>
+                <td class="num">${disk}</td>
+                <td class="num">${left}</td>
+                <td>${actions}</td>
+            </tr>`;
+        }).join("");
+    }
+
+    // ---------- refresh loop ----------
+    function userIsEditing() {
+        const active = document.activeElement;
+        if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return true;
+        return !!document.querySelector("#users details[open]");
+    }
+
+    async function refresh() {
+        try {
+            const res = await fetch(STATS_URL, {
+                headers: { "Accept": "application/json" },
+                credentials: "same-origin",
+                cache: "no-store",
+            });
+
+            if (res.redirected || res.status === 401 || res.status === 403) {
+                window.location.href = {{ url_for('auth.login') | tojson }};
+                return;
+            }
+            if (!res.ok) throw new Error("HTTP " + res.status);
+
+            const data = await res.json();
+
+            document.getElementById("errors").innerHTML =
+                (data.errors || []).map(e => `<div class="error-box">${esc(e)}</div>`).join("");
+
+            renderCards(data.host);
+            renderVms(data.vms || []);
+            if (!userIsEditing()) renderUsers(data.users || []);
+
+            if (data.host) {
+                history.push({
+                    t: Date.now(),
+                    cpu: data.host.cpu.live_percent,
+                    mem: data.host.memory.live_percent,
+                });
+                history = history.slice(-HISTORY_LIMIT);
+                try { sessionStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (e) {}
+            }
+            renderChart();
+
+            document.getElementById("updated").textContent =
+                "Updated " + new Date().toLocaleTimeString() + (paused ? " (paused)" : "");
+        } catch (err) {
+            document.getElementById("updated").textContent = "Update failed: " + err.message;
+        }
+    }
+
+    function schedule() {
+        clearTimeout(timer);
+        if (!paused) timer = setTimeout(async () => { await refresh(); schedule(); }, REFRESH_MS);
+    }
+
+    document.getElementById("pause-btn").addEventListener("click", e => {
+        paused = !paused;
+        e.target.textContent = paused ? "Resume live updates" : "Pause live updates";
+        if (!paused) { refresh(); }
+        schedule();
+    });
+
+    window.addEventListener("resize", renderChart);
+
+    renderChart();
+    refresh().then(schedule);
+})();
+</script>
+</body>
+</html>

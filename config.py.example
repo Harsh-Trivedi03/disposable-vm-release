@@ -40,3 +40,14 @@ TERMINAL_KNOWN_HOSTS_DIR = os.environ.get(
 LIBVIRT_URI = os.environ.get("LIBVIRT_URI", "qemu:///system")
 LIBVIRT_NETWORK = os.environ.get("LIBVIRT_NETWORK", "default")
 GUEST_NETWORK = os.environ.get("GUEST_NETWORK", "192.168.122.0/24")
+
+# Admin panel: resources reserved for the host OS (display only, never
+# enforced). Leave unset for automatic defaults (25% of each resource,
+# at least 1 vCPU / 2048 MB RAM / 20 GB disk). Override in .env, e.g.:
+#   HOST_RESERVED_VCPUS=1
+#   HOST_RESERVED_MEMORY_MB=3072
+#   HOST_RESERVED_DISK_GB=25
+HOST_RESERVED_VCPUS = os.environ.get("HOST_RESERVED_VCPUS")
+HOST_RESERVED_MEMORY_MB = os.environ.get("HOST_RESERVED_MEMORY_MB")
+HOST_RESERVED_DISK_GB = os.environ.get("HOST_RESERVED_DISK_GB")
+VM_STORAGE_PATH = os.environ.get("VM_STORAGE_PATH", "/var/lib/libvirt/images")

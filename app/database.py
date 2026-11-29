@@ -10,12 +10,20 @@ DB_PATH = (
 
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
     return conn
 
 
+def _column_names(conn, table):
+    return {
+        row["name"]
+        for row in conn.execute(f"PRAGMA table_info({table})")
+    }
+
+
 def init_db():
+    """Create or upgrade the schema. Safe to run repeatedly and concurrently."""
     with get_db() as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS virtual_machines (
@@ -42,6 +50,27 @@ def init_db():
             )
         """)
 
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+        # Upgrade: record which dashboard user owns each VM.
+        if "owner" not in _column_names(conn, "virtual_machines"):
+            try:
+                conn.execute(
+                    "ALTER TABLE virtual_machines ADD COLUMN owner TEXT"
+                )
+            except sqlite3.OperationalError as exc:
+                # Another worker added it at the same moment.
+                if "duplicate column" not in str(exc).lower():
+                    raise
+
 
 def log_event(vm_name, action, details=""):
     with get_db() as conn:
@@ -67,3 +96,60 @@ def get_all_vms():
         """).fetchall()
 
         return [dict(row) for row in rows]
+
+
+# ----- Dashboard users (the administrator lives in .env, not here) -----
+
+def get_user(username):
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT * FROM users WHERE username = ?", (username,)
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def list_users():
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM users ORDER BY username COLLATE NOCASE"
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def create_user(username, password_hash):
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO users (username, password_hash, is_active, created_at)
+            VALUES (?, ?, 1, ?)
+        """, (username, password_hash, datetime.now(timezone.utc).isoformat()))
+
+
+def set_user_active(username, active):
+    with get_db() as conn:
+        return conn.execute(
+            "UPDATE users SET is_active = ? WHERE username = ?",
+            (1 if active else 0, username)
+        ).rowcount
+
+
+def set_user_password(username, password_hash):
+    with get_db() as conn:
+        return conn.execute(
+            "UPDATE users SET password_hash = ? WHERE username = ?",
+            (password_hash, username)
+        ).rowcount
+
+
+def delete_user(username):
+    with get_db() as conn:
+        return conn.execute(
+            "DELETE FROM users WHERE username = ?", (username,)
+        ).rowcount
+
+
+def count_active_vms_for(username):
+    with get_db() as conn:
+        return conn.execute("""
+            SELECT COUNT(*) FROM virtual_machines
+            WHERE deleted_at IS NULL AND owner = ? COLLATE NOCASE
+        """, (username,)).fetchone()[0]

@@ -8,15 +8,34 @@ from datetime import datetime, timezone
 from app.vm_manager import list_vms
 from app.database import get_all_vms
 from app.vm_service import create_vm, delete_vm
-from app.auth import login_required
+from app.auth import login_required, current_user, ROLE_ADMIN
 
 
 main = Blueprint("main", __name__)
 
 
+def user_can_access_vm(user, name, records=None):
+    """Admin may access every VM; a user only active VMs they own."""
+    if user is None:
+        return False
+    if user["role"] == ROLE_ADMIN:
+        return True
+
+    if records is None:
+        records = {vm["name"]: vm for vm in get_all_vms()}
+
+    record = records.get(name)
+    return (
+        record is not None
+        and (record.get("owner") or "").lower() == user["username"].lower()
+    )
+
+
 @main.route("/")
 @login_required
 def dashboard():
+    user = current_user()
+
     try:
         vms = list_vms()
         error = None
@@ -27,12 +46,19 @@ def dashboard():
 
         now = datetime.now(timezone.utc)
 
+        if user["role"] != ROLE_ADMIN:
+            vms = [
+                vm for vm in vms
+                if user_can_access_vm(user, vm["name"], registered_vms)
+            ]
+
         for vm in vms:
             record = registered_vms.get(vm["name"])
 
             vm["managed"] = record is not None
             vm["expires_at"] = None
             vm["remaining_minutes"] = None
+            vm["owner"] = record.get("owner") if record else None
 
             if record:
                 vm["expires_at"] = record["expires_at"]
@@ -56,7 +82,9 @@ def dashboard():
     return render_template(
         "index.html",
         vms=vms,
-        error=error
+        error=error,
+        user=user,
+        is_admin=user["role"] == ROLE_ADMIN
     )
 
 
@@ -87,7 +115,8 @@ def create():
             memory_mb,
             vcpus,
             disk_gb,
-            lifetime_minutes
+            lifetime_minutes,
+            owner=current_user()["username"]
         )
 
         flash(
@@ -111,14 +140,24 @@ def create():
 @main.route("/vms/<name>/delete", methods=["POST"])
 @login_required
 def delete(name):
+    next_page = request.form.get("next")
+    target = (
+        url_for("admin.panel")
+        if next_page == "admin" and current_user()["role"] == ROLE_ADMIN
+        else url_for("main.dashboard")
+    )
+
     try:
+        if not user_can_access_vm(current_user(), name):
+            raise ValueError("You can only delete your own VMs")
+
         delete_vm(name)
         flash(f"VM {name} deleted successfully.")
 
     except Exception as exc:
         flash(f"VM deletion failed: {exc}")
 
-    return redirect(url_for("main.dashboard"))
+    return redirect(target)
 
 
 @main.route("/health")

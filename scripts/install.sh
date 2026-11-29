@@ -114,13 +114,16 @@ preflight() {
         "requirements.txt"
         "config.py.example"
         "app/__init__.py"
+        "app/admin.py"
         "app/auth.py"
         "app/database.py"
         "app/expiry_worker.py"
+        "app/host_stats.py"
         "app/routes.py"
         "app/terminal.py"
         "app/vm_manager.py"
         "app/vm_service.py"
+        "app/templates/admin.html"
         "app/templates/index.html"
         "app/templates/login.html"
         "app/templates/terminal.html"
@@ -859,7 +862,7 @@ with get_db() as conn:
         )
     }
 
-required = {"virtual_machines", "audit_logs"}
+required = {"virtual_machines", "audit_logs", "users"}
 
 if not required.issubset(tables):
     raise SystemExit("Database schema verification failed")

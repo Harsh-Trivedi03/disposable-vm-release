@@ -19,6 +19,7 @@ from simple_websocket import ConnectionClosed
 
 from app.database import get_all_vms
 from app.vm_manager import list_vms
+from app.auth import current_user
 import config
 
 
@@ -325,8 +326,16 @@ def register_terminal_routes(app):
 
     @app.get("/terminal/<name>")
     def terminal_page(name):
-        if not session.get("authenticated"):
+        from app.routes import user_can_access_vm
+
+        user = current_user()
+
+        if user is None:
+            session.clear()
             return redirect(url_for("auth.login"))
+
+        if not user_can_access_vm(user, name):
+            abort(404)
 
         try:
             # Validate managed VM status and expiry.
@@ -339,8 +348,13 @@ def register_terminal_routes(app):
 
     @sock.route("/ws/terminal/<name>")
     def terminal(ws, name):
-        # Require an authenticated dashboard session.
-        if not session.get("authenticated"):
+        from app.routes import user_can_access_vm
+
+        # Require an authenticated dashboard session
+        # whose user may access this VM.
+        user = current_user()
+
+        if user is None or not user_can_access_vm(user, name):
             ws.close()
             return
 
